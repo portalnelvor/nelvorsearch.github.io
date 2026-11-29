@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://portalnelvor.github.io/nelvorsearch.github.io/sitemap-nelvor.xml
