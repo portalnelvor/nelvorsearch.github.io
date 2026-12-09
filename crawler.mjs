@@ -7,11 +7,13 @@ import { writeFile, readFile } from "node:fs/promises";
 // ===================== CONFIGURACAO =====================
 const CONTACT = "https://portalnelvor.github.io/nelvorsearch.github.io/";   // <- troque: URL onde o dono do site possa ser achado
 const USER_AGENT = `NelvorBot/1.0 (+${CONTACT})`;
-const ALLOWLIST = ["pt.wikipedia.org", "en.wikipedia.org", "developer.mozilla.org"];
+const ALLOWLIST = ["wikipedia.org", "wikibooks.org", "wikiversity.org"];
 const SEEDS = [
   "https://pt.wikipedia.org",
-  "https://wikibooks.org",
-  "https://wikiversity.org",
+  "https://en.wikipedia.org",
+  "https://es.wikipedia.org",
+  "https://www.wikibooks.org",
+  "https://www.wikiversity.org",
 ];
 const MAX_PAGES = 100;
 const MAX_DEPTH = 2;
