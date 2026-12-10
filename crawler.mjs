@@ -5,17 +5,38 @@
 import { writeFile, readFile } from "node:fs/promises";
 
 // ===================== CONFIGURACAO =====================
-const CONTACT = "https://portalnelvor.github.io/nelvorsearch.github.io/";   // <- troque: URL onde o dono do site possa ser achado
+const CONTACT = "https://portalnelvor.github.io/nelvorsearch.github.io/";   // onde o dono do site pode ser contatado
 const USER_AGENT = `NelvorBot/1.0 (+${CONTACT})`;
-const ALLOWLIST = ["wikipedia.org", "wikibooks.org", "wikiversity.org"];
-const SEEDS = [
-  "https://pt.wikipedia.org",
-  "https://en.wikipedia.org",
-  "https://es.wikipedia.org",
-  "https://www.wikibooks.org",
-  "https://www.wikiversity.org",
+
+// Apenas conteudo em INGLES (a Engine e em ingles): so paginas com <html lang="en...">
+// OBS: o robots.txt e sempre respeitado. Sites como Google, YouTube e Facebook bloqueiam robos
+// (e/ou so entregam HTML vazio sem JavaScript), entao quase nada deles entra no indice.
+const ALLOWLIST = [
+  "en.wikipedia.org", "en.wikibooks.org", "en.wikiversity.org", "developer.mozilla.org",
+  "google.com", "youtube.com", "facebook.com", "instagram.com", "x.com", "twitter.com",
+  "linkedin.com", "reddit.com", "pinterest.com", "tiktok.com", "twitch.tv", "spotify.com",
+  "amazon.com", "ebay.com", "netflix.com", "yahoo.com", "bing.com", "microsoft.com", "apple.com",
+  "github.com", "stackoverflow.com", "quora.com", "medium.com", "imdb.com", "whatsapp.com",
+  "bbc.com", "cnn.com", "nytimes.com", "theguardian.com",
 ];
-const MAX_PAGES = 100;
+const SEEDS = [
+  "https://en.wikipedia.org/wiki/Main_Page",
+  "https://en.wikipedia.org/wiki/Computer_science",
+  "https://en.wikibooks.org/wiki/Main_Page",
+  "https://en.wikiversity.org/wiki/Wikiversity:Main_Page",
+  "https://developer.mozilla.org/en-US/docs/Learn",
+  "https://www.google.com/", "https://www.youtube.com/", "https://www.facebook.com/",
+  "https://www.instagram.com/", "https://x.com/", "https://www.linkedin.com/",
+  "https://www.reddit.com/", "https://www.pinterest.com/", "https://www.tiktok.com/",
+  "https://www.twitch.tv/", "https://www.spotify.com/", "https://www.amazon.com/",
+  "https://www.ebay.com/", "https://www.netflix.com/", "https://www.yahoo.com/",
+  "https://www.bing.com/", "https://www.microsoft.com/", "https://www.apple.com/",
+  "https://github.com/", "https://stackoverflow.com/", "https://www.quora.com/",
+  "https://medium.com/", "https://www.imdb.com/", "https://www.whatsapp.com/",
+  "https://www.bbc.com/", "https://www.cnn.com/", "https://www.nytimes.com/",
+  "https://www.theguardian.com/",
+];
+const MAX_PAGES = 400;
 const MAX_DEPTH = 2;
 const DELAY_MIN = 2000, DELAY_MAX = 5000;     // 2 a 5 segundos entre requisicoes
 const OUT = "nelvor-index.json";
@@ -119,12 +140,15 @@ function parse(html, base) {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{2,}/g, "\n")
     .trim();
-  return { title, text, links };
+  const lm = html.match(/<html[^>]*?\blang\s*=\s*["']?([A-Za-z-]+)/i);
+  return { title, text, links, lang: lm ? lm[1] : "" };
 }
 
 // ---------- laco principal ----------
 let docs = [];
 try { docs = JSON.parse(await readFile(OUT, "utf8")).docs || []; } catch {}
+// descarta do indice antigo o que saiu da allowlist (ex.: outros idiomas)
+docs = docs.filter((d) => { try { return allowed(new URL(d.url).hostname); } catch { return false; } });
 const have = new Set(docs.map((d) => d.url));
 
 const seen = new Set();
@@ -147,6 +171,7 @@ while (queue.length && added < MAX_PAGES) {
     const res = await get(url.href);
     if (!res.ok || !/text\/html/i.test(res.headers.get("content-type") || "")) { console.log("ignorado", res.status, url.href); continue; }
     const page = parse((await res.text()).slice(0, 2_000_000), url.href);
+    if (page.lang && !/^en/i.test(page.lang)) { console.log("nao e ingles (" + page.lang + "), ignorado:", url.href); continue; }
     if (page.text.length >= 200) {
       docs.push({ url: url.href, title: page.title, text: page.text.slice(0, 10000) });
       have.add(url.href); added++;
