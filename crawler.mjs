@@ -39,6 +39,12 @@ const SEEDS = [
 const MAX_PAGES = 400;
 const MAX_DEPTH = 2;
 const DELAY_MIN = 2000, DELAY_MAX = 5000;     // 2 a 5 segundos entre requisicoes
+// Quanto texto guardar por pagina (o Leitor do site mostra esse texto).
+// Fontes de licenca aberta (CC BY-SA) guardam o texto quase completo; as demais guardam so um trecho,
+// porque republicar o texto inteiro de sites como CNN, NYT ou BBC viola direitos autorais.
+const OPEN_LICENSE_HOSTS = ["wikipedia.org", "wikibooks.org", "wikiversity.org", "developer.mozilla.org"];
+const MAX_TEXT_OPEN = 100000;    // caracteres
+const MAX_TEXT_OTHER = 10000;    // caracteres
 const OUT = "nelvor-index.json";
 // ========================================================
 
@@ -130,8 +136,11 @@ function parse(html, base) {
   }
   const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = decode((t ? t[1] : base).replace(/\s+/g, " ").trim()).slice(0, 200);
+  const region = (html.match(/<main[\s\S]*?<\/main>/i) || html.match(/<article[\s\S]*?<\/article>/i) || [html])[0];
   const text = decode(
-    html
+    region
+      .replace(/<sup[^>]*class="[^"]*reference[^"]*"[\s\S]*?<\/sup>/gi, " ")
+      .replace(/<span[^>]*class="[^"]*mw-editsection[^"]*"[\s\S]*?<\/span>\s*<\/span>/gi, " ")
       .replace(/<(script|style|noscript|svg|nav|footer|aside|form|template)[\s\S]*?<\/\1>/gi, " ")
       .replace(/<\/(p|div|li|ul|ol|h[1-6]|tr|section|article|table|blockquote|pre|br)>|<br\s*\/?>/gi, "\n")
       .replace(/<[^>]+>/g, " ")
@@ -148,7 +157,8 @@ function parse(html, base) {
 let docs = [];
 try { docs = JSON.parse(await readFile(OUT, "utf8")).docs || []; } catch {}
 // descarta do indice antigo o que saiu da allowlist (ex.: outros idiomas)
-docs = docs.filter((d) => { try { return allowed(new URL(d.url).hostname); } catch { return false; } });
+// e o formato antigo (sem "fetched"), para essas paginas serem rastreadas de novo com o limite novo
+docs = docs.filter((d) => { try { return d.fetched && allowed(new URL(d.url).hostname); } catch { return false; } });
 const have = new Set(docs.map((d) => d.url));
 
 const seen = new Set();
@@ -173,7 +183,15 @@ while (queue.length && added < MAX_PAGES) {
     const page = parse((await res.text()).slice(0, 2_000_000), url.href);
     if (page.lang && !/^en/i.test(page.lang)) { console.log("nao e ingles (" + page.lang + "), ignorado:", url.href); continue; }
     if (page.text.length >= 200) {
-      docs.push({ url: url.href, title: page.title, text: page.text.slice(0, 10000) });
+      const isOpen = OPEN_LICENSE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith("." + h));
+      const limit = isOpen ? MAX_TEXT_OPEN : MAX_TEXT_OTHER;
+      docs.push({
+        url: url.href,
+        title: page.title,
+        text: page.text.slice(0, limit),
+        truncated: page.text.length > limit,
+        fetched: new Date().toISOString().slice(0, 10),
+      });
       have.add(url.href); added++;
       console.log(`[${added}/${MAX_PAGES}] ${page.title} <${url.href}>`);
     }
